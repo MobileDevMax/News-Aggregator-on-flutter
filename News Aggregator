@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+
+void main() => runApp(NewsAggregatorApp());
+
+class NewsAggregatorApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'News Aggregator',
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+      ),
+      home: NewsHomePage(),
+    );
+  }
+}
+
+class NewsHomePage extends StatefulWidget {
+  @override
+  _NewsHomePageState createState() => _NewsHomePageState();
+}
+
+class _NewsHomePageState extends State<NewsHomePage> {
+  List<Article> _articles = [];
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    fetchNews();
+  }
+
+  Future<void> fetchNews() async {
+    final url =
+        'https://newsapi.org/v2/top-headlines?country=us&apiKey=YOUR_API_KEY';
+
+    try {
+      final response = await http.get(Uri.parse(url));
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> jsonData = json.decode(response.body);
+        final List<dynamic> articlesJson = jsonData['articles'];
+
+        setState(() {
+          _articles = articlesJson
+              .map((json) => Article.fromJson(json))
+              .toList();
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _errorMessage = 'Failed to load news';
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Error: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+        appBar: AppBar(
+          title: Text('News Aggregator'),
+        ),
+        body: _isLoading
+            ? Center(child: CircularProgressIndicator())
+            : _errorMessage.isNotEmpty
+                ? Center(child: Text(_errorMessage))
+                : RefreshIndicator(
+                    onRefresh: fetchNews,
+                    child: ListView.builder(
+                      itemCount: _articles.length,
+                      itemBuilder: (context, index) {
+                        final article = _articles[index];
+                        return ListTile(
+                          leading: article.urlToImage != null
+                              ? Image.network(
+                                  article.urlToImage!,
+                                  width: 100,
+                                  fit: BoxFit.cover,
+                                )
+                              : Container(
+                                  width: 100,
+                                  color: Colors.grey,
+                                  child: Center(child: Icon(Icons.image)),
+                                ),
+                          title: Text(article.title),
+                          subtitle: Text(article.source),
+                          onTap: () => _openArticle(article.url),
+                        );
+                      },
+                    ),
+                  ));
+  }
+
+  void _openArticle(String url) {
+    if (url.isEmpty) return;
+ 
+    import 'package:url_launcher/url_launcher.dart';
+
+    void _launchURL(String url) async {
+      if (await canLaunch(url)) {
+        await launch(url);
+      } else {
+        throw 'Could not launch $url';
+      }
+    }
+    print('Open URL: $url');
+  }
+}
+
+class Article {
+  final String title;
+  final String? urlToImage;
+  final String source;
+  final String url;
+
+  Article({
+    required this.title,
+    this.urlToImage,
+    required this.source,
+    required this.url,
+  });
+
+  factory Article.fromJson(Map<String, dynamic> json) {
+    return Article(
+      title: json['title'] ?? 'No title',
+      urlToImage: json['urlToImage'],
+      source: json['source']['name'] ?? 'Unknown',
+      url: json['url'] ?? '',
+    );
+  }
+}
